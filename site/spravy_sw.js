@@ -23,7 +23,7 @@ self.addEventListener('push',event=>{
   let payload={};
   try {payload=event.data.json();} catch {}
   event.waitUntil(self.registration.showNotification('Справи',{
-    body:'Час розпочати справу',icon:new URL('icons/Icon-192.png',root).href,
+    body:payload.notice || 'Час розпочати справу',icon:new URL('icons/Icon-192.png',root).href,
     tag:'spravy-'+payload.task, data:{task:payload.task}
   }));
 });
