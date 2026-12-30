@@ -1,0 +1,44 @@
+name: Publish signed Android APK
+on:
+  workflow_dispatch:
+    inputs:
+      draft:
+        description: Numeric ID of the prepared draft release
+        required: true
+        type: string
+      sha256:
+        description: SHA-256 of the locally verified Spravy.apk
+        required: true
+        type: string
+permissions:
+  contents: write
+concurrency: android-release
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Verify and publish draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DRAFT: ${{ inputs.draft }}
+          EXPECTED: ${{ inputs.sha256 }}
+        run: |
+          set -euo pipefail
+          [[ "$DRAFT" =~ ^[0-9]+$ && "$EXPECTED" =~ ^[0-9a-f]{64}$ ]]
+          api="repos/$GITHUB_REPOSITORY/releases"
+          gh api "$api/$DRAFT" > draft.json
+          jq -e '.draft and (.prerelease == false) and .target_commitish == "main" and
+            (.tag_name | test("^v[0-9]+\\.[0-9]+\\.[0-9]+-build\\.[0-9]+$")) and
+            (.assets | length == 1) and .assets[0].name == "Spravy.apk" and
+            .assets[0].state == "uploaded"' draft.json
+          asset=$(jq -r '.assets[0].id' draft.json)
+          gh api -H 'Accept: application/octet-stream' "$api/assets/$asset" > Spravy.apk
+          echo "$EXPECTED  Spravy.apk" | sha256sum -c -
+          tools=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
+          "$tools/apksigner" verify Spravy.apk
+          code=$(jq -r '.tag_name | split(".") | last' draft.json)
+          "$tools/aapt" dump badging Spravy.apk > info.txt
+          grep -F "package: name='com.sdssd.spravy' versionCode='$code'" info.txt
+          if grep -q '^application-debuggable' info.txt; then exit 1; fi
+          gh api --method PATCH "$api/$DRAFT" -F draft=false -f make_latest=true --jq .html_url
