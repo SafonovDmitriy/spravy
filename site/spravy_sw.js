@@ -22,9 +22,12 @@ self.addEventListener('fetch', event => {
 self.addEventListener('push',event=>{
   let payload={};
   try {payload=event.data.json();} catch {}
+  const task=payload.task ? String(payload.task) : null;
+  const due=!payload.notice;
   event.waitUntil(self.registration.showNotification('Справи',{
     body:payload.notice || 'Час розпочати справу',icon:new URL('icons/Icon-192.png',root).href,
-    tag:'spravy-'+payload.task, data:{task:payload.task}
+    tag:task ? 'spravy-'+task : undefined, data:{task:payload.task},
+    renotify:Boolean(task), requireInteraction:Boolean(task && due), silent:false
   }));
 });
 self.addEventListener('notificationclick',event=>{
